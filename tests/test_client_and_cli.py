@@ -545,6 +545,56 @@ user = "postgres"
     assert "Configuration error:" in capsys.readouterr().err
 
 
+def test_primary_key_drop_tweak_updates_output_and_apply(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cfg_path = _write_sample_config(tmp_path)
+    old_sql = tmp_path / "old.sql"
+    new_sql = tmp_path / "new.sql"
+    target_ddl = (
+        'CREATE TABLE public."計画" (plan_id varchar(36), CONSTRAINT plan_pk PRIMARY KEY (plan_id));'
+    )
+    old_sql.write_text(target_ddl, encoding="utf-8")
+    new_sql.write_text(
+        'CREATE TABLE public."計画" (plan_id varchar(36), plan_id_number varchar(36) PRIMARY KEY);',
+        encoding="utf-8",
+    )
+    prefix = 'ALTER TABLE IF EXISTS public."計画" '
+    make_nullable = prefix + "ALTER COLUMN plan_id DROP NOT NULL;"
+    add_column = prefix + "ADD COLUMN plan_id_number varchar(36) NOT NULL;"
+    set_attver = prefix + "ALTER COLUMN plan_id_number SET (pg_attver=123);"
+    drop_key = prefix + "DROP CONSTRAINT IF EXISTS plan_pk;"
+    add_key = prefix + "ADD CONSTRAINT plan_pk PRIMARY KEY (plan_id_number);"
+    original = "\n\n".join((make_nullable, add_column, set_attver, drop_key, add_key))
+    item = DiffItem(
+        id=1, node_type="table", label="Tables", title="計画", status=DiffStatus.DIFFERENT,
+        target_ddl=target_ddl, diff_ddl=original,
+    )
+    monkeypatch.setattr(
+        "pgadmin_schemadiff.client.prepare_database_files", lambda _db, _sc, *, psql: None
+    )
+    monkeypatch.setattr(
+        "pgadmin_schemadiff.client.run_pgadmin_diff",
+        lambda _cfg, include_identical_ddl=False: [item],
+    )
+    applied: list[str] = []
+    monkeypatch.setattr(
+        "pgadmin_schemadiff.client.apply_diff_script", lambda _db, script: applied.append(script)
+    )
+
+    args = ["-c", str(cfg_path), "--old", str(old_sql), "--new", str(new_sql)]
+    assert cli.main(args) == 0
+    assert original in capsys.readouterr().out
+
+    assert cli.main(args + ["--tweak", "reorder_primary_key_drop", "--apply"]) == 0
+    output = capsys.readouterr().out
+    assert "\n\n".join((add_column, set_attver, drop_key, make_nullable, add_key)) in output
+    assert output.strip() == applied[0].strip()
+    assert item.diff_ddl == original
+
+
 def test_click_cli_runner_and_abort(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

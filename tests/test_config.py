@@ -47,6 +47,7 @@ same = true
 [tweak]
 omit_pg_attver = true
 comment_meta_restrict = true
+reorder_primary_key_drop = true
 
 [databases.old]
 host = "localhost"
@@ -74,7 +75,7 @@ database = "new_db"
         source_only=False, target_only=True, different=True, same=True
     )
     assert cfg.tweak == TweakOptions(
-        omit_pg_attver=True, comment_meta_restrict=True
+        omit_pg_attver=True, comment_meta_restrict=True, reorder_primary_key_drop=True
     )
     assert cfg.output_filter.selected_statuses() == {
         "Target Only",

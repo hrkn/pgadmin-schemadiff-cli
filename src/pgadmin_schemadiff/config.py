@@ -163,6 +163,7 @@ class TweakOptions:
 
     omit_pg_attver: bool = False
     comment_meta_restrict: bool = False
+    reorder_primary_key_drop: bool = False
 
 
 @dataclass(frozen=True)
@@ -321,7 +322,9 @@ def _parse_tweak_section(raw: dict[str, Any]) -> TweakOptions:
     if "tweak" not in raw:
         return TweakOptions()
     tbl = _require_table(raw["tweak"], "tweak")
-    _reject_unknown_keys(tbl, {"omit_pg_attver", "comment_meta_restrict"}, "tweak")
+    _reject_unknown_keys(
+        tbl, {"omit_pg_attver", "comment_meta_restrict", "reorder_primary_key_drop"}, "tweak"
+    )
 
     omit_pg_attver = (
         _require_bool(tbl["omit_pg_attver"], "tweak.omit_pg_attver")
@@ -336,6 +339,9 @@ def _parse_tweak_section(raw: dict[str, Any]) -> TweakOptions:
     return TweakOptions(
         omit_pg_attver=omit_pg_attver,
         comment_meta_restrict=comment_meta_restrict,
+        reorder_primary_key_drop=_require_bool(
+            tbl.get("reorder_primary_key_drop", False), "tweak.reorder_primary_key_drop"
+        ),
     )
 
 

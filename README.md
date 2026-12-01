@@ -80,6 +80,7 @@ pgAdmin 4 の Filter メニューに対応します。pgAdmin 4 の Schema Diff 
 | --- | --- | --- |
 | `omit_pg_attver` | `false` | カラムの属性バージョン管理用の `pg_attver` オプション（`ALTER COLUMN ... SET/RESET (pg_attver...)`）を差分クエリから除去する |
 | `comment_meta_restrict` | `false` | `--full-dump` の出力に含まれるトップレベルの `\restrict` / `\unrestrict` メタコマンドを `--` でコメントアウトする |
+| `reorder_primary_key_drop` | `false` | 差分 SQL で旧主キー列の `DROP NOT NULL` が旧主キーの削除に先行するとき、対応する `DROP CONSTRAINT` の直後へ移す |
 
 ### `[databases.old]` / `[databases.new]`（接続先 DB 設定）
 
@@ -134,7 +135,7 @@ uv run pgadmin-schemadiff -c config.toml --old ./old --new ./new --tweak omit_pg
 
 - `--apply`: スキーマ差分抽出後、生成された移行 SQL を Target（`[databases.old]`）へ適用します。適用に失敗した場合でも、抽出された差分 SQL / JSON は標準出力に出力したうえで標準エラー出力にエラーを表示し、終了コード `1` で終了します。
 - `--full-dump [FILE]`: スキーマ差分抽出後、`pg_dump --schema-only` を用いて Source（`[databases.new]`）の比較対象主スキーマのみのダンプファイルを作成します。`[ignore]` 設定（`owner` → `--no-owner`、`tablespace` → `--no-tablespaces`、`grants` → `--no-privileges`）がダンプ出力にも反映されます。`FILE` を省略した場合は `full_dump.sql` に出力します。
-- `--tweak TWEAK`: `pglast` を用いた SQL 後処理を有効化または上書きします（複数回指定・カンマ区切り可）。指定可能な値は `omit_pg_attver`・`comment_meta_restrict` で、`<name>=false` や `no_<name>` で設定ファイルの指定を無効化できます。
+- `--tweak TWEAK`: `pglast` を用いた SQL 後処理を有効化または上書きします（複数回指定・カンマ区切り可）。指定可能な値は `omit_pg_attver`・`comment_meta_restrict`・`reorder_primary_key_drop` で、`<name>=false` や `no_<name>` で設定ファイルの指定を無効化できます。
 
 `python -m pgadmin_schemadiff` としても実行できます。実行中の進捗ステップ（`[1/N] ...` や `Done.`）は標準エラー出力（`stderr`）に出力されるため、標準出力（`stdout`）の SQL / JSON 出力には混ざりません。
 

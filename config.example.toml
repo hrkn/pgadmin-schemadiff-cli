@@ -25,6 +25,7 @@ source_only = true  # New のみに存在するオブジェクト (CREATE 等)
 target_only = true  # Old のみに存在するオブジェクト (DROP 等)
 
 [tweak]
+reorder_primary_key_drop = false # 旧主キー列の DROP NOT NULL を旧主キー削除の直後へ移す
 # 出力 SQL / フルダンプに対する pglast ベースの後処理オプション
 omit_pg_attver = false        # ALTER COLUMN の pg_attver 属性設定・リセット文を差分クエリから除去する
 comment_meta_restrict = false # --full-dump の出力から \restrict / \unrestrict メタコマンドをコメントアウトする

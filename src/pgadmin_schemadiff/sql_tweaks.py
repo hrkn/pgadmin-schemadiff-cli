@@ -7,7 +7,7 @@ from dataclasses import replace
 import re
 
 from pglast import ast, parse_sql, split
-from pglast.enums import AlterTableType
+from pglast.enums import AlterTableType, ConstrType, ObjectType
 from pglast.parser import ParseError, scan
 from pglast.stream import RawStream
 
@@ -17,6 +17,7 @@ from pgadmin_schemadiff.exceptions import ConfigError, SqlTweakError
 AVAILABLE_TWEAKS: tuple[str, ...] = (
     "omit_pg_attver",
     "comment_meta_restrict",
+    "reorder_primary_key_drop",
 )
 
 _RESTRICT_LINE_RE = re.compile(
@@ -149,6 +150,110 @@ def _normalize_after_removals(text: str, original_ended_with_newline: bool) -> s
     else:
         normalized = re.sub(r"[ \t]+$", "", re.sub(r"(?:[ \t]*\r?\n)+$", "", normalized))
     return normalized
+
+
+def _relation_name(relation: ast.RangeVar) -> tuple[str | None, str | None, str]:
+    return relation.catalogname, relation.schemaname, relation.relname
+
+
+def _primary_keys(
+    old_statements: tuple[ast.RawStmt, ...],
+) -> dict[tuple[tuple[str | None, str | None, str], str], set[str]]:
+    keys = {}
+    for raw in old_statements:
+        stmt = raw.stmt
+        if isinstance(stmt, ast.CreateStmt):
+            table = _relation_name(stmt.relation)
+            for element in stmt.tableElts or ():
+                if isinstance(element, ast.Constraint) and element.contype == ConstrType.CONSTR_PRIMARY:
+                    if element.conname:
+                        keys[table, element.conname] = {key.sval for key in element.keys or ()}
+                if isinstance(element, ast.ColumnDef):
+                    for constraint in element.constraints or ():
+                        if constraint.contype == ConstrType.CONSTR_PRIMARY and constraint.conname:
+                            keys[table, constraint.conname] = {element.colname}
+        elif isinstance(stmt, ast.AlterTableStmt) and stmt.objtype == ObjectType.OBJECT_TABLE:
+            for cmd in stmt.cmds:
+                constraint = cmd.def_
+                if (
+                    cmd.subtype == AlterTableType.AT_AddConstraint
+                    and isinstance(constraint, ast.Constraint)
+                    and constraint.contype == ConstrType.CONSTR_PRIMARY
+                    and constraint.conname
+                ):
+                    keys[_relation_name(stmt.relation), constraint.conname] = {
+                        key.sval for key in constraint.keys or ()
+                    }
+    return keys
+
+
+def reorder_primary_key_drop(sql: str, target_ddl: str) -> str:
+    """Defer a standalone DROP NOT NULL until after the old primary key is dropped."""
+    if not sql or not target_ddl:
+        return sql
+
+    try:
+        keys = _primary_keys(parse_sql(target_ddl))
+        if not keys:
+            return sql
+        slices = split(sql, with_parser=True, only_slices=True)
+        statements = [raw.stmt for raw in parse_sql(sql)]
+    except ParseError:
+        return sql
+    if len(slices) != len(statements):
+        return sql
+
+    replacements: dict[int, str] = {}
+    for index, stmt in enumerate(statements):
+        if not (
+            isinstance(stmt, ast.AlterTableStmt)
+            and stmt.objtype == ObjectType.OBJECT_TABLE
+            and len(stmt.cmds) == 1
+            and stmt.cmds[0].subtype == AlterTableType.AT_DropConstraint
+        ):
+            continue
+
+        table = _relation_name(stmt.relation)
+        columns = keys.get((table, stmt.cmds[0].name))
+        if not columns:
+            continue
+
+        deferred: list[int] = []
+        for prior in range(index - 1, -1, -1):
+            preceding = statements[prior]
+            gap = sql[slices[prior].stop:slices[prior + 1].start]
+            # Stay within the column-edit block and preserve intervening comments.
+            if gap.strip(" \t\r\n;") or not (
+                isinstance(preceding, ast.AlterTableStmt)
+                and preceding.objtype == ObjectType.OBJECT_TABLE
+                and _relation_name(preceding.relation) == table
+                and preceding.relation.inh == stmt.relation.inh
+                and len(preceding.cmds) == 1
+            ):
+                break
+            cmd = preceding.cmds[0]
+            if cmd.subtype == AlterTableType.AT_DropNotNull and cmd.name in columns:
+                deferred.append(prior)
+            elif cmd.subtype != AlterTableType.AT_AddColumn and not (
+                cmd.subtype in (AlterTableType.AT_SetOptions, AlterTableType.AT_ResetOptions)
+                and cmd.def_
+                and all(_is_pg_attver_defelem(option) for option in cmd.def_)
+            ):
+                break
+
+        if not deferred:
+            continue
+        deferred.reverse()
+        original_order = range(deferred[0], index + 1)
+        new_order = [i for i in original_order if i not in deferred] + deferred
+        replacements.update(
+            (position, sql[slices[source]]) for position, source in zip(original_order, new_order)
+        )
+
+    for index in sorted(replacements, reverse=True):
+        span = slices[index]
+        sql = sql[:span.start] + replacements[index] + sql[span.stop:]
+    return sql
 
 
 def omit_pg_attver_from_sql(sql: str) -> str:

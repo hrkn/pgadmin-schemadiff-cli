@@ -166,8 +166,7 @@ class SchemaDiffClient:
             total_steps,
             f"Generating diff script ({len(all_items)} object(s) compared)...",
         )
-        if self.config.tweak.omit_pg_attver:
-            all_items = apply_diff_tweaks(all_items, self.config.tweak)
+        all_items = apply_diff_tweaks(all_items, self.config.tweak)
         filtered = filter_items(all_items, self.config.output_filter)
         script = generate_diff_script(
             all_items, self.config.output_filter, source_schema=self.config.new_db.primary_schema
