@@ -1,51 +1,51 @@
-# pgadmin-schemadiff 設定ファイルサンプル
+# Sample configuration file for pgadmin-schemadiff
 
 [pgadmin]
-# pgAdmin 4 のインストールディレクトリ
-# (Windows で PostgreSQL 17 付属の pgAdmin 4 を使う場合の例)
+# pgAdmin 4 installation directory
+# (Example for pgAdmin 4 bundled with PostgreSQL 17 on Windows)
 install_path = "C:\\Program Files\\PostgreSQL\\17\\pgAdmin 4"
-# pgAdmin 4 ワーカーのタイムアウト秒数 (省略時: 300)
+# Timeout in seconds for the pgAdmin 4 worker (default: 300)
 timeout_seconds = 300
-# --full-dump で使用する pg_dump 実行ファイルパス (省略時は pgAdmin 4 配下または PATH から自動検出)
+# Path to the pg_dump executable used with --full-dump (auto-detected under pgAdmin 4 or PATH if omitted)
 # pg_dump_path = "C:\\Program Files\\PostgreSQL\\17\\bin\\pg_dump.exe"
 
 [ignore]
-# pgAdmin 4 の Schema Diff 比較オプション相当
-owner = false       # Owner の違いを無視する (Ignore Owner)
-whitespace = false  # 空白・改行の違いを無視する (Ignore Whitespace)
-tablespace = false  # Tablespace の違いを無視する (Ignore Tablespace)
-grants = false      # GRANT/REVOKE の違いを無視する (Ignore Grant/Revoke)
+# Equivalent to pgAdmin 4 Schema Diff comparison options
+owner = false       # Ignore owner differences (Ignore Owner)
+whitespace = false  # Ignore whitespace and newline differences (Ignore Whitespace)
+tablespace = false  # Ignore tablespace differences (Ignore Tablespace)
+grants = false      # Ignore GRANT/REVOKE differences (Ignore Grant/Revoke)
 
 [filter]
-# pgAdmin 4 の Schema Diff 出力フィルタ相当
-# 本ツールでは Old を New に合わせるため、内部的に Source=New / Target=Old として比較します。
-same = false        # 同一オブジェクト (--format json の items に含めるか。SQL 差分自体は生成されません)
-different = true    # Old と New で定義が異なるオブジェクト (ALTER 等)
-source_only = true  # New のみに存在するオブジェクト (CREATE 等)
-target_only = true  # Old のみに存在するオブジェクト (DROP 等)
+# Equivalent to pgAdmin 4 Schema Diff output filter options
+# Because this tool migrates Old to match New, it internally compares with Source=New / Target=Old.
+same = false        # Identical objects (whether to include in --format json items; no SQL diff is generated)
+different = true    # Objects whose definitions differ between Old and New (ALTER, etc.)
+source_only = true  # Objects that exist only in New (CREATE, etc.)
+target_only = true  # Objects that exist only in Old (DROP, etc.)
 
 [tweak]
-reorder_primary_key_drop = false # 旧主キー列の DROP NOT NULL を旧主キー削除の直後へ移す
-# 出力 SQL / フルダンプに対する pglast ベースの後処理オプション
-omit_pg_attver = false        # ALTER COLUMN の pg_attver 属性設定・リセット文を差分クエリから除去する
-comment_meta_restrict = false # --full-dump の出力から \restrict / \unrestrict メタコマンドをコメントアウトする
+reorder_primary_key_drop = false # Move DROP NOT NULL on an old primary key column to immediately after dropping the old primary key
+# pglast-based post-processing options for output SQL and full dumps
+omit_pg_attver = false        # Remove pg_attver attribute SET/RESET statements in ALTER COLUMN from diff queries
+comment_meta_restrict = false # Comment out \restrict / \unrestrict meta-commands in --full-dump output
 
 [databases.old]
-# Old 側 DDL を展開する PostgreSQL 接続先
-# 注意: search_path で指定された先頭スキーマ内のリソースは DDL 実行前にすべて DROP されます。
+# Target PostgreSQL connection where Old DDL will be loaded
+# WARNING: All resources in the first schema specified in search_path will be DROPped before executing DDL.
 host = "localhost"
 port = 5432
 database = "schemadiff_old"
 user = "postgres"
 password = "your_password"
-# password の代わりに環境変数から読み込む場合:
+# To read the password from an environment variable instead of password:
 # password_env = "PG_OLD_PASSWORD"
 search_path = "public"
 sslmode = "prefer"
 
 [databases.new]
-# New 側 DDL を展開する PostgreSQL 接続先
-# 注意: search_path で指定された先頭スキーマ内のリソースは DDL 実行前にすべて DROP されます。
+# Target PostgreSQL connection where New DDL will be loaded
+# WARNING: All resources in the first schema specified in search_path will be DROPped before executing DDL.
 host = "localhost"
 port = 5432
 database = "schemadiff_new"
